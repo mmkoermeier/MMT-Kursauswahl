@@ -75,6 +75,13 @@ def main():
             # Suche und Hinzufügen
             pg.goto(base + "#/module"); pg.fill("#mq", "energy trading"); pg.wait_for_timeout(200)
             assert pg.locator(".mrow").count() >= 1
+            # Filter Benotung: ohne Klausur → keine Modulzeile mit "Klausur 100 %"
+            pg.goto(base + "#/module"); pg.fill("#mq", ""); pg.select_option("[data-mf=form]", "k0"); pg.wait_for_timeout(300)
+            assert pg.locator(".mrow").count() > 20
+            assert "Klausur 100 %" not in pg.inner_text("#mlist")
+            pg.select_option("[data-mf=form]", "k100"); pg.wait_for_timeout(300)
+            assert "ohne Klausur" not in pg.inner_text("#mlist")
+            pg.select_option("[data-mf=form]", ""); pg.wait_for_timeout(100)
             # Modul außerhalb des Studienplans anlegen
             pg.goto(base + "#/module"); pg.click(".addout summary")
             pg.fill("#outForm [name=code]", "XY0001"); pg.fill("#outForm [name=n]", "Externes Seminar"); pg.fill("#outForm [name=cr]", "5")

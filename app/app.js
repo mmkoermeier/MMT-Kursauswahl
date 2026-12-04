@@ -52,7 +52,33 @@
     return short + ' · ' + (s ? s.label.replace(/Advanced Seminar.*/, 'Adv. Seminar').replace(/^Wahlfächer.*/, 'Wahl') : '');
   }
   const offerBadge = (code, i) => { if (!i) return ''; const o = offer(C, code, CAT.P[i - 1]); const b = OFFER[o.st]; return `<span class="ob ob-${b[2]}" title="${esc(b[1] + (o.from && o.st === 'vj' ? ' (' + semLabel(o.from) + ')' : ''))}">${b[0]}</span>`; };
-  const pfTags = m => (m.pf || []).map(t => `<span class="tag tag-pf${t === 'Klausur' ? ' k' : ''}">${esc(t)}</span>`).join('');
+  /* Benotung: Anteil der Klausur an der Note (aus dem Prüfungstext erkannt) */
+  const gk = m => (m.gr ? m.gr.k : null);
+  function pfTags(m) {
+    const g = m.gr, out = [];
+    if (!g) return '';
+    if (g.k === 0) out.push(`<span class="tag tag-pf" title="Note ohne Klausur">ohne Klausur</span>`);
+    else if (g.k === 100) out.push(`<span class="tag tag-k" title="Note aus der Klausur">Klausur 100 %</span>`);
+    else if (g.k > 0) out.push(`<span class="tag tag-mix" title="Anteil der Klausur an der Note">Klausur ${g.k} %</span>`);
+    else out.push(`<span class="tag tag-k" title="Klausur plus weitere Teile, Gewichtung im Text nicht eindeutig">Klausur + Weiteres</span>`);
+    if (g.b) out.push('<span class="tag tag-bo" title="Notenbonus durch Zusatzleistung möglich">Notenbonus</span>');
+    if (g.m) out.push('<span class="tag tag-k">mündlich</span>');
+    if (g.k === 0) for (const t of (m.pf || []).filter(t => ['Ausarbeitung', 'Präsentation', 'Projekt'].includes(t))) out.push(`<span class="tag">${esc(t)}</span>`);
+    return out.join('');
+  }
+  const GRADING = [['', 'Alle Benotungsformen'], ['k0', 'Ohne Klausur'], ['k50', 'Klausur höchstens 50 % (oder keine)'], ['bonus', 'Klausur mit Notenbonus'], ['mix', 'Klausur + Weiteres (Anteil unklar)'], ['k100', 'Nur Klausur'], ['oral', 'Mündliche Prüfung']];
+  function gradingOk(m, f) {
+    const k = gk(m), g = m.gr || {};
+    switch (f) {
+      case 'k0': return k === 0 && !g.m;
+      case 'k50': return k !== null && k >= 0 && k <= 50 && !g.m;
+      case 'bonus': return !!g.b;
+      case 'mix': return k === -1;
+      case 'k100': return k === 100;
+      case 'oral': return !!g.m;
+      default: return true;
+    }
+  }
   const tuTxt = t => ({ W: 'WiSe', S: 'SoSe', B: 'WiSe+SoSe', U: '?' }[t] || '?');
   function limited(code, i) {
     const m = C.mod(code), p = CAT.P[(i || curSemIndex()) - 1], q = CAT.need[p];
@@ -118,6 +144,10 @@
     const planned = R.total, passed = R.done;
     h += `<section class="card"><h2>Fortschritt</h2><div class="big"><b>${planned}</b><span>/ ${total} ECTS angerechnet (geplant)</span></div>${bar(planned, total)}
       <div class="kv"><span>davon bestanden</span><b>${passed} ECTS</b></div>
+      ${(() => { const cs = Object.keys(R.assign).filter(c => R.assign[c] !== 'extra' && R.assign[c] !== 'none' && !(R.areas.find(a => a.key === 'thesis') || { mods: [] }).mods.includes(c));
+        const tot = cs.reduce((t, c) => t + C.cr(c), 0); if (!tot) return '';
+        const ex = cs.reduce((t, c) => { const k = gk(C.mod(c)); return t + (k > 0 ? C.cr(c) * k / 100 : k === -1 ? C.cr(c) * 0.5 : 0); }, 0);
+        return `<div class="kv"><span title="Gewichtet nach Anteil der Klausur an der Modulnote; „Klausur + Weiteres“ zählt halb. Ohne Thesis.">Notenanteil aus Klausuren</span><b>${Math.round(100 * ex / tot)} %</b></div>`; })()}
       ${R.grade ? `<div class="kv"><span>Notenschnitt (${R.grade.ects} ECTS mit Note)</span><b>${R.grade.avg.toFixed(2).replace('.', ',')} → ${String(R.grade.final).replace('.', ',')}</b></div>` : '<div class="kv"><span>Notenschnitt</span><span class="muted">Noten im Modul eintragen</span></div>'}
       ${R.extra.length ? `<div class="kv"><span>Zusatzleistungen (zählen nicht)</span><b>${R.extra.reduce((s, c) => s + C.cr(c), 0)} ECTS</b></div>` : ''}
     </section>`;
@@ -150,10 +180,11 @@
   }
   function vModule() {
     const f = ui.mf || (ui.mf = { area: 'fit', season: '', form: '', lang: '', hide: false, q: '' });
+    if (!GRADING.some(([v]) => v === f.form)) f.form = '';
     const sel = (k, opts) => `<select data-mf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${f[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     return `<div class="toolbar"><input type="search" id="mq" placeholder="Suche: Name, Code, Lehrende …" value="${esc(f.q)}" autocomplete="off">
       ${sel('area', filterOptions())}${sel('season', [['', 'WiSe + SoSe'], ['W', 'im WiSe'], ['S', 'im SoSe']])}
-      ${sel('form', [['', 'Alle Prüfungsformen'], ['noK', 'ohne Klausur'], ['sem', 'Seminar / Ausarbeitung / Präsentation'], ['K', 'Klausur']])}
+      ${sel('form', GRADING)}
       ${sel('lang', [['', 'Alle Sprachen'], ['Englisch', 'Englisch'], ['Deutsch', 'Deutsch']])}
       <label class="chk"><input type="checkbox" data-mf="hide" ${f.hide ? 'checked' : ''}> Geplante ausblenden</label></div>
       <details class="card addout" ${f.area === 'out' ? 'open' : ''}><summary>Modul außerhalb des Studienplans hinzufügen</summary>
@@ -175,10 +206,7 @@
       const m = C.mod(c);
       if (f.hide && plan.mods[c]) return false;
       if (f.season && !(m.tu === f.season || m.tu === 'B' || Object.keys(m.cnt || {}).some(s => s[4] === f.season && m.cnt[s] > 0))) return false;
-      const pf = m.pf || [];
-      if (f.form === 'K' && !pf.includes('Klausur')) return false;
-      if (f.form === 'noK' && pf.includes('Klausur')) return false;
-      if (f.form === 'sem' && !pf.some(t => ['Ausarbeitung', 'Präsentation'].includes(t))) return false;
+      if (f.form && !gradingOk(m, f.form)) return false;
       if (f.lang && !(m.sp || '').includes(f.lang)) return false;
       if (q) { const hay = (c + ' ' + m.n + ' ' + (m.ne || '') + ' ' + (m.dept || '') + ' ' + Object.values(m.L || {}).flat().map(x => x[3]).join(' ')).toLowerCase(); if (!q.split(/\s+/).every(w => hay.includes(w))) return false; }
       return true;
@@ -216,7 +244,7 @@
       return `<section class="col" data-sem="${i}"><header><b>${i ? i + '. Semester' : 'Merkliste'}</b><span>${i ? esc(semLabel(CAT.P[i - 1])) + ' · ' : ''}${ects} ECTS</span></header>
         ${ms.map(c => { const m = C.mod(c), pm = plan.mods[c], cl = sc && sc.clashes[c];
           return `<article class="pc ${pm.status || ''}" draggable="true" data-code="${esc(c)}"><div class="pt" data-open="${esc(c)}"><b>${esc(m.n)}</b><span class="code">${esc(c)} · ${m.cr} ECTS</span></div>
-          <div class="pm">${offerBadge(c, i)}<span class="tag slot">${esc(slotLabel(R.assign[c]) || (i ? '' : 'Merkliste'))}</span>${isOut(m) ? '<span class="tag lim">außerhalb</span>' : ''}${pm.status && pm.status !== 'planned' ? `<span class="tag st-${pm.status}">${STATUS[pm.status]}${pm.grade ? ' ' + esc(pm.grade) : ''}</span>` : ''}${cl ? '<span class="tag bad" title="Terminüberschneidung">⚠ Zeit</span>' : ''}</div>
+          <div class="pm">${offerBadge(c, i)}${pfTags(m)}<span class="tag slot">${esc(slotLabel(R.assign[c]) || (i ? '' : 'Merkliste'))}</span>${isOut(m) ? '<span class="tag lim">außerhalb</span>' : ''}${pm.status && pm.status !== 'planned' ? `<span class="tag st-${pm.status}">${STATUS[pm.status]}${pm.grade ? ' ' + esc(pm.grade) : ''}</span>` : ''}${cl ? '<span class="tag bad" title="Terminüberschneidung">⚠ Zeit</span>' : ''}</div>
           <select data-move="${esc(c)}" aria-label="Semester">${cols.map(j => `<option value="${j}" ${j === i ? 'selected' : ''}>${j ? j + '. Sem' : 'Merkliste'}</option>`).join('')}</select></article>`; }).join('') || '<p class="empty">leer</p>'}
       </section>`;
     }).join('')}</div>`;

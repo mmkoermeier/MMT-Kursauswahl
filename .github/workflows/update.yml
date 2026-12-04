@@ -29,6 +29,7 @@ jobs:
       - name: Regeln und Daten prüfen
         run: |
           node tests/test_rules.js
+          python tests/test_grading.py
           node tests/test_data.js
 
       - name: Commit, wenn sich etwas geändert hat

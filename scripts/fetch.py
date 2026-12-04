@@ -12,6 +12,9 @@ Exit code 0 = data written, 1 = run failed (nothing written).
 import argparse, concurrent.futures as cf, datetime, html, json, os, re, sys, threading, time
 import urllib.request, urllib.error, urllib.parse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from grading import grading  # noqa: E402
+
 BASE = "https://campus.tum.de/tumonline"
 REST = BASE + "/ee/rest/"
 MOD = REST + "slc.cm.reg/student/modules/detail/"
@@ -451,7 +454,7 @@ def main():
         f = r.get("f") or {}
         modules[code] = {k: v for k, v in {
             "mid": r["mid"], "n": r.get("n") or "", "ne": r.get("ne") or "", "cr": r.get("cr"), "tu": r.get("tu", "U"),
-            "sp": f.get("sprache", ""), "dept": r.get("dept", ""), "pf": classify_exam(f.get("pruef")),
+            "sp": f.get("sprache", ""), "dept": r.get("dept", ""), "pf": classify_exam(f.get("pruef")), "gr": grading(f.get("pruef")),
             "h": [f.get("h0", ""), f.get("h1", ""), f.get("h2", "")], "cnt": r["cnt"], "L": r["L"],
             "ex": exams.get(code) or None, "x": 1 if r["mid"] in extra_mids else None}.items() if v not in (None, "", [], {})}
         desc[code] = {k: f[k] for k in ("lern", "inhalt", "pruef", "vora", "lehr", "lit", "verantw", "dauer", "turnus", "whF", "whE", "niveau") if f.get(k)}

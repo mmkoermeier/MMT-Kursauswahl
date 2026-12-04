@@ -179,3 +179,6 @@ details { border-bottom: 1px solid var(--line); padding: 6px 0; } summary { curs
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 9px 16px; border-radius: 99px; font-size: 14px; z-index: 60; }
 
 .addout { margin: 0 0 10px; padding: 10px 14px; } .addout summary { font-size: 14px; }
+.tag.tag-k { background: var(--bg); color: var(--muted); }
+.tag.tag-mix { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.tag.tag-bo { background: var(--pri-bg); color: var(--pri); border-color: transparent; }

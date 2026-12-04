@@ -7,7 +7,7 @@ Modulplaner für den **M.Sc. Management and Technology** an der TUM (FPSO vom 11
 | Ansicht | Inhalt |
 |---|---|
 | Übersicht | Regelprüfung nach FPSO § 43: Management-Schwerpunkt (z. B. Energy Markets: 6 ECTS Advanced Seminar + 24 ECTS Wahlkatalog), Technik-Schwerpunkt (z. B. Informatik minor: 12 ECTS Pflicht + 18 ECTS Wahl), 30 ECTS wirtschaftswissenschaftlich-technische Wahlmodule (Projektstudium max. 12), Master's Thesis; Gesamt-ECTS, Notenschnitt, Anmeldefristen der nächsten 3 Wochen, offene Punkte |
-| Module | Alle 550 Module des MMT-Studienbaums mit Suche und Filtern (Bereich, WiSe/SoSe, Prüfungsform „ohne Klausur“, Sprache), Plätze bei begrenzten Kursen |
+| Module | Alle 550 Module des MMT-Studienbaums mit Suche und Filtern (Bereich, WiSe/SoSe, Benotung: ohne Klausur, Klausur höchstens 50 %, Notenbonus, nur Klausur, mündlich; Sprache), Plätze bei begrenzten Kursen |
 | Plan | Merkliste und 4 Semester, Verschieben per Auswahl oder Ziehen, Angebot je Semester (✓ aktuell, ≈ Vorjahr, T nur Turnus, ✕ nicht angeboten) |
 | Woche | Stundenplan je Semester mit Überschneidungen (auf echten Terminen), Gruppenwahl, Block- und Einzeltermine, eigene Termine (z. B. Werkstudentenjob) |
 | Prüfungen | Prüfungstermine je Semester aus TUMonline, Konflikte und Prüfungen am selben Tag, An- und Abmeldefristen |
@@ -45,6 +45,7 @@ python -m http.server                   # http://localhost:8000
 node tests/test_rules.js                # Regelprüfung und Termine (künstlicher Studienbaum)
 node tests/test_data.js                 # Plausibilität der echten Daten
 python tests/test_ui.py [--shots DIR]   # Playwright, Handy und Desktop
+python tests/test_grading.py            # Erkennung der Benotungsform (scripts/grading.py)
 ```
 
 | Datei | Inhalt |
