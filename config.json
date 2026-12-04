@@ -1,0 +1,19 @@
+{
+  "program": "M.Sc. Management and Technology (FPSO 2025)",
+  "cv": 5386,
+  "sj": 1623,
+  "root": 4323767,
+  "start": "2026W",
+  "semesters": 4,
+  "rules": {
+    "total": 120,
+    "areas": [
+      { "key": "mgmt", "label": "Management-Schwerpunkt", "min": 30, "chooseFrom": 4331199 },
+      { "key": "tech", "label": "Technik-Schwerpunkt", "min": 30, "chooseFrom": 4323768 },
+      { "key": "wtw", "label": "Wirtschaftswissenschaftlich-technische Wahlmodule", "min": 30, "node": 4326747,
+        "caps": [ { "match": "Projektstudium", "maxEcts": 12 }, { "match": "Ethik", "maxCount": 2 } ] },
+      { "key": "thesis", "label": "Master's Thesis", "min": 30, "node": 4326743 }
+    ],
+    "earlyThesis": { "minEcts": 48, "minTechEcts": 18 }
+  }
+}

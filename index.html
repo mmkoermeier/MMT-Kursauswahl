@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4a8b">
+<title>MMT-Modulplaner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b4a8b'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='14' font-weight='700' fill='white' text-anchor='middle'%3EMMT%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <a class="brand" href="#/uebersicht"><span class="logo">MMT</span><span class="brand-t">Modulplaner</span></a>
+    <nav class="tabs" id="tabs"></nav>
+    <button class="sync" id="syncBtn" title="Gerätesync"></button>
+  </header>
+  <main id="view" tabindex="-1"><p class="loading">Lade Moduldaten …</p></main>
+  <nav class="bottom" id="bottom"></nav>
+</div>
+<div id="sheet" class="sheet-root" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="app/rules.js"></script>
+<script src="app/sched.js"></script>
+<script src="app/sync.js"></script>
+<script src="app/app.js"></script>
+</body>
+</html>

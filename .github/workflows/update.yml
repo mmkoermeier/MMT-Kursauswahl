@@ -1,0 +1,42 @@
+name: Moduldaten aktualisieren
+
+on:
+  schedule:
+    - cron: "41 2 * * *"   # täglich 02:41 UTC (03:41 Winterzeit / 04:41 Sommerzeit in München)
+  workflow_dispatch:       # "Run workflow" im Tab Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: TUMonline abrufen (nur lesend, ohne Login)
+        run: python scripts/fetch.py
+
+      - name: Regeln und Daten prüfen
+        run: |
+          node tests/test_rules.js
+          node tests/test_data.js
+
+      - name: Commit, wenn sich etwas geändert hat
+        run: |
+          git add data/
+          if git diff --cached --quiet; then echo "Keine Änderung"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Moduldaten $(date -u +%Y-%m-%d)"
+          git pull -q --rebase origin main
+          git push
