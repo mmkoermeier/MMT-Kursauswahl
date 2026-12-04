@@ -75,6 +75,15 @@ def main():
             # Suche und Hinzufügen
             pg.goto(base + "#/module"); pg.fill("#mq", "energy trading"); pg.wait_for_timeout(200)
             assert pg.locator(".mrow").count() >= 1
+            # Modul außerhalb des Studienplans anlegen
+            pg.goto(base + "#/module"); pg.click(".addout summary")
+            pg.fill("#outForm [name=code]", "XY0001"); pg.fill("#outForm [name=n]", "Externes Seminar"); pg.fill("#outForm [name=cr]", "5")
+            pg.click("#outForm button"); pg.wait_for_selector(".sheet h2")
+            assert pg.evaluate("() => PLANER.plan.custom.XY0001.cr") == 5
+            pg.select_option(".sheet [data-f=sem]", "2"); pg.wait_for_timeout(200)
+            pg.select_option(".sheet [data-f=assign]", "wtw"); pg.wait_for_timeout(200)
+            assert pg.evaluate("() => PLANER.R.assign.XY0001") == "wtw"
+            pg.keyboard.press("Escape")
             # Eigener Termin
             pg.goto(base + "#/woche/1"); pg.wait_for_timeout(200)
             n0 = pg.evaluate("() => PLANER.plan.blocks.length")

@@ -136,4 +136,14 @@ cat.modules.SE.ex = [{ d: '2027-02-10', v: '11:00', b: '12:00', sem: '2026W', t:
 const ex = S.exams(cat, plan({ DB: 1, SE: 1 }), 1);
 assert.ok(ex.list.every(x => x.clash));
 
+// 13. Module außerhalb des Studienplans: zählen nur bei manueller Anrechnung, mit Hinweis
+cat.modules.OUT = { n: 'Externes Modul', cr: 6, tu: 'W', cnt: {}, L: {}, x: 1 };
+R = M.evaluate(C, plan({ OUT: 1 }));
+assert.strictEqual(R.assign.OUT, 'extra');
+assert.ok(M.slotsFor('OUT', M.areas(C, { mgmt: '11', tech: '21' }), cat.modules.OUT).includes('wtw'));
+R = M.evaluate(C, plan({ OUT: 1 }, { OUT: { assign: 'wtw' } }));
+assert.strictEqual(R.assign.OUT, 'wtw');
+assert.strictEqual(R.areas.find(a => a.key === 'wtw').counted, 6);
+assert.ok(R.issues.some(x => /nicht im MMT-Studienplan/.test(x.t)));
+
 console.log('ALL OK');

@@ -13,6 +13,8 @@ Modulplaner für den **M.Sc. Management and Technology** an der TUM (FPSO vom 11
 | Prüfungen | Prüfungstermine je Semester aus TUMonline, Konflikte und Prüfungen am selben Tag, An- und Abmeldefristen |
 | Modul-Panel | Lehrveranstaltungen mit Gruppen, Terminen, Plätzen und Anmeldeverfahren, Prüfungstermine, Stelle im Studienplan, Beschreibung, Anrechnung (automatisch, manuell oder als Zusatzleistung), Status und Note |
 
+**Module außerhalb des Studienplans** (andere Studiengänge, Ausland): unter *Module → Modul außerhalb des Studienplans hinzufügen* anlegen. Sie zählen erst, wenn du im Modul eine Anrechnung wählst (Genehmigung des Prüfungsausschusses vorher klären). Damit auch Termine, Plätze und Prüfungen geholt werden, den Modulcode in `config.json` unter `"extra"` eintragen, z. B. `"extra": ["CS0338"]`.
+
 Die Zuordnung der Module zu den Bereichen passiert automatisch (ein Modul kann in mehreren Katalogen stehen); sie lässt sich je Modul überschreiben.
 
 ## Wie es funktioniert

@@ -1,7 +1,7 @@
 /* MMT-Modulplaner: Oberfläche (Übersicht, Module, Plan, Woche, Prüfungen, Einstellungen, Modul-Panel). */
 (function () {
   'use strict';
-  const { semLabel, Catalog, evaluate, offer, slotsFor, areas } = window.MMT;
+  const { semLabel, Catalog, evaluate, offer, slotsFor, areas, isOut } = window.MMT;
   const S = window.SCHED;
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -17,7 +17,7 @@
   const VIEWS = [['uebersicht', 'Übersicht', '◎'], ['module', 'Module', '☰'], ['plan', 'Plan', '▦'], ['woche', 'Woche', '◷'], ['pruefungen', 'Prüfungen', '✎'], ['einstellungen', 'Einstellungen', '⚙']];
 
   /* ---------- Zustand ---------- */
-  const emptyPlan = () => ({ v: 1, choice: {}, mods: {}, blocks: [], updatedAt: '' });
+  const emptyPlan = () => ({ v: 1, choice: {}, mods: {}, blocks: [], custom: {}, updatedAt: '' });
   function loadPlan() { try { const p = JSON.parse(localStorage.getItem(PLAN_KEY)); if (p && p.mods) return Object.assign(emptyPlan(), p); } catch (e) { } return emptyPlan(); }
   function save(quiet) {
     plan.updatedAt = new Date().toISOString();
@@ -78,6 +78,9 @@
 
   function render() {
     for (const k in semSched) delete semSched[k];
+    /* selbst angelegte Module (außerhalb des Studienplans und ohne TUMonline-Daten) in den Katalog einblenden */
+    for (const c in CAT.modules) if (CAT.modules[c].custom && !(plan.custom || {})[c]) delete CAT.modules[c];
+    for (const [c, x] of Object.entries(plan.custom || {})) if (!CAT.modules[c] || CAT.modules[c].custom) CAT.modules[c] = { custom: 1, n: x.n || c, cr: +x.cr || 0, tu: x.tu || 'U', cnt: {}, L: {}, sp: x.sp || '' };
     R = evaluate(C, plan);
     const r = route();
     const tabs = VIEWS.map(([k, t, i]) => `<a href="#/${k}" class="${r.view === k ? 'on' : ''}" data-v="${k}"><span class="ic">${i}</span><span>${t}</span></a>`).join('');
@@ -140,7 +143,7 @@
 
   /* ---------- Module ---------- */
   function filterOptions() {
-    const o = [['fit', 'Passend zu meinen Schwerpunkten'], ['all', 'Alle Module im Studienplan']];
+    const o = [['fit', 'Passend zu meinen Schwerpunkten'], ['all', 'Alle Module'], ['out', 'Außerhalb des Studienplans']];
     const A = areas(C, plan.choice);
     for (const a of A) { if (a.unset) continue; o.push(['a:' + a.key, a.label + (a.option ? ': ' + a.option : '')]); for (const s of a.subs) o.push(['s:' + a.key + '/' + s.id, '   · ' + s.label]); }
     return o;
@@ -153,6 +156,10 @@
       ${sel('form', [['', 'Alle Prüfungsformen'], ['noK', 'ohne Klausur'], ['sem', 'Seminar / Ausarbeitung / Präsentation'], ['K', 'Klausur']])}
       ${sel('lang', [['', 'Alle Sprachen'], ['Englisch', 'Englisch'], ['Deutsch', 'Deutsch']])}
       <label class="chk"><input type="checkbox" data-mf="hide" ${f.hide ? 'checked' : ''}> Geplante ausblenden</label></div>
+      <details class="card addout" ${f.area === 'out' ? 'open' : ''}><summary>Modul außerhalb des Studienplans hinzufügen</summary>
+        <p class="muted small">Für Module, die nicht im MMT-Studienbaum stehen (z. B. aus anderen Studiengängen oder aus dem Ausland). Sie zählen erst, wenn du im Modul eine Anrechnung wählst. Klär die Anerkennung vorher mit dem Prüfungsausschuss bzw. der Studienberatung.</p>
+        <form id="outForm" class="row"><input name="code" placeholder="Modulcode, z. B. CS0338" required style="flex:1 1 150px"><input name="n" placeholder="Name" style="flex:2 1 220px"><input name="cr" type="number" min="1" max="30" placeholder="ECTS" style="width:90px"><select name="tu"><option value="U">Turnus ?</option><option value="W">WiSe</option><option value="S">SoSe</option><option value="B">WiSe+SoSe</option></select><button class="btn">Hinzufügen</button></form>
+        <p class="muted small">Termine, Plätze und Prüfungen holt der nächtliche Abruf nur für Codes, die in <code>config.json</code> unter <code>"extra"</code> stehen (auf GitHub direkt bearbeitbar).</p></details>
       <div id="mlist"></div>`;
   }
   function moduleList() {
@@ -160,6 +167,7 @@
     const A = areas(C, plan.choice);
     let set;
     if (f.area === 'all') set = Object.keys(CAT.modules);
+    else if (f.area === 'out') set = Object.keys(CAT.modules).filter(c => isOut(CAT.modules[c]));
     else if (f.area === 'fit') { const s = new Set(); for (const a of A) if (a.codes) for (const c of a.codes) s.add(c); set = s.size ? [...s] : Object.keys(CAT.modules); }
     else if (f.area.startsWith('a:')) { const a = A.find(x => x.key === f.area.slice(2)); set = a && a.codes ? [...a.codes] : []; }
     else { const [ak, sid] = f.area.slice(2).split('/'); const a = A.find(x => x.key === ak), s = a && a.subs.find(x => x.id === sid); set = s ? [...s.codes] : []; }
@@ -179,9 +187,9 @@
     const cur = curSemIndex();
     $('#mlist').innerHTML = `<p class="muted small">${rows.length} Module</p><ul class="mods">${rows.slice(0, lim).map(c => {
       const m = C.mod(c), pm = plan.mods[c], L = limited(c);
-      const sl = slotsFor(c, A).map(slotLabel);
+      const sl = isOut(m) ? [] : slotsFor(c, A, m).map(slotLabel);
       return `<li class="mrow ${pm ? 'in' : ''}" data-open="${esc(c)}"><div class="mt"><b>${esc(m.n)}</b><span class="code">${esc(c)}</span></div>
-        <div class="mm"><span class="tag">${m.cr || '?'} ECTS</span><span class="tag">${tuTxt(m.tu)}</span>${m.sp ? `<span class="tag">${esc(m.sp)}</span>` : ''}${pfTags(m)}${L ? `<span class="tag ${L.full ? 'bad' : 'lim'}">begrenzt ${L.cf}/${L.mx}</span>` : ''}${sl.length ? `<span class="tag fit">${esc(sl.join(' / '))}</span>` : ''}</div>
+        <div class="mm"><span class="tag">${m.cr || '?'} ECTS</span><span class="tag">${tuTxt(m.tu)}</span>${m.sp ? `<span class="tag">${esc(m.sp)}</span>` : ''}${pfTags(m)}${L ? `<span class="tag ${L.full ? 'bad' : 'lim'}">begrenzt ${L.cf}/${L.mx}</span>` : ''}${isOut(m) ? '<span class="tag lim">außerhalb Studienplan</span>' : ''}${sl.length ? `<span class="tag fit">${esc(sl.join(' / '))}</span>` : ''}</div>
         <div class="ma">${pm ? `<span class="insem">${pm.sem ? pm.sem + '. Sem' : 'Merkliste'}</span>` : `<button class="add" data-add="${esc(c)}" title="Zum Plan hinzufügen">＋</button>`}</div></li>`;
     }).join('')}</ul>${rows.length > lim ? `<button class="btn ghost" id="mmore">Weitere ${rows.length - lim} anzeigen</button>` : ''}`;
     void cur;
@@ -208,7 +216,7 @@
       return `<section class="col" data-sem="${i}"><header><b>${i ? i + '. Semester' : 'Merkliste'}</b><span>${i ? esc(semLabel(CAT.P[i - 1])) + ' · ' : ''}${ects} ECTS</span></header>
         ${ms.map(c => { const m = C.mod(c), pm = plan.mods[c], cl = sc && sc.clashes[c];
           return `<article class="pc ${pm.status || ''}" draggable="true" data-code="${esc(c)}"><div class="pt" data-open="${esc(c)}"><b>${esc(m.n)}</b><span class="code">${esc(c)} · ${m.cr} ECTS</span></div>
-          <div class="pm">${offerBadge(c, i)}<span class="tag slot">${esc(slotLabel(R.assign[c]) || (i ? '' : 'Merkliste'))}</span>${pm.status && pm.status !== 'planned' ? `<span class="tag st-${pm.status}">${STATUS[pm.status]}${pm.grade ? ' ' + esc(pm.grade) : ''}</span>` : ''}${cl ? '<span class="tag bad" title="Terminüberschneidung">⚠ Zeit</span>' : ''}</div>
+          <div class="pm">${offerBadge(c, i)}<span class="tag slot">${esc(slotLabel(R.assign[c]) || (i ? '' : 'Merkliste'))}</span>${isOut(m) ? '<span class="tag lim">außerhalb</span>' : ''}${pm.status && pm.status !== 'planned' ? `<span class="tag st-${pm.status}">${STATUS[pm.status]}${pm.grade ? ' ' + esc(pm.grade) : ''}</span>` : ''}${cl ? '<span class="tag bad" title="Terminüberschneidung">⚠ Zeit</span>' : ''}</div>
           <select data-move="${esc(c)}" aria-label="Semester">${cols.map(j => `<option value="${j}" ${j === i ? 'selected' : ''}>${j ? j + '. Sem' : 'Merkliste'}</option>`).join('')}</select></article>`; }).join('') || '<p class="empty">leer</p>'}
       </section>`;
     }).join('')}</div>`;
@@ -308,11 +316,12 @@
   function renderSheet(code) {
     const root = $('#sheet');
     if (!code || !C.mod(code)) { root.hidden = true; root.innerHTML = ''; document.body.classList.remove('noscroll'); return; }
-    const m = C.mod(code), pm = plan.mods[code], A = areas(C, plan.choice), elig = slotsFor(code, A);
+    const m = C.mod(code), pm = plan.mods[code], A = areas(C, plan.choice), elig = slotsFor(code, A, C.mod(code));
     const i = pm && pm.sem ? pm.sem : 0;
     const p = CAT.P[(i || suggestSem(code) || curSemIndex()) - 1], q = CAT.need[p];
     const semId = (CAT.semIds && CAT.semIds[CAT.pub[CAT.pub.length - 1]]) || 207;
     let h = `<div class="sheet" role="dialog" aria-label="${esc(m.n)}"><header><div><span class="code">${esc(code)}</span><h2>${esc(m.n)}</h2>${m.ne && m.ne !== m.n ? `<div class="muted small">${esc(m.ne)}</div>` : ''}</div><button class="x" id="sx" aria-label="Schließen">✕</button></header><div class="sb">`;
+    if (isOut(m)) h += `<p class="note">Steht nicht im MMT-Studienplan${m.custom ? ' (selbst angelegt, ohne TUMonline-Daten)' : ''}. Zählt nur, wenn du unten eine Anrechnung wählst, und nur mit Genehmigung des Prüfungsausschusses.</p>`;
     h += `<div class="mm"><span class="tag">${m.cr} ECTS</span><span class="tag">${tuTxt(m.tu)}</span>${m.sp ? `<span class="tag">${esc(m.sp)}</span>` : ''}${pfTags(m)}</div>`;
     /* Planung */
     h += `<section><h3>Mein Plan</h3><div class="row2">
@@ -347,10 +356,10 @@
     /* Prüfungen */
     if (m.ex && m.ex.length) h += `<section><h3>Prüfungstermine</h3><ul class="list">${m.ex.map(x => `<li><b>${WD[S.isoDow(x.d)]} ${fmtD(x.d)} ${esc(x.v)}–${esc(x.b)}</b> <span class="muted small">${esc(semLabel(x.sem))} · ${esc(x.t)}</span><div class="small muted">Anmeldung ${fmtDT(x.rb)} – ${fmtDT(x.re)}${x.de ? ' · Abmeldung bis ' + fmtDT(x.de) : ''}${x.o.length ? ' · ' + esc(x.o.join('; ')) : ''}</div></li>`).join('')}</ul></section>`;
     /* Wo im Studienplan */
-    h += `<section><h3>Im Studienplan</h3><ul class="paths small">${C.placesOf(code).map(pp => `<li>${esc(pp.join(' › '))}</li>`).join('')}</ul></section>`;
+    if (!isOut(m)) h += `<section><h3>Im Studienplan</h3><ul class="paths small">${C.placesOf(code).map(pp => `<li>${esc(pp.join(' › '))}</li>`).join('')}</ul></section>`;
     h += `<section id="desc"><h3>Beschreibung</h3><p class="muted small">Lade …</p></section>`;
-    h += `<p><a class="ext" href="https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/slc.cm.reg/student/modules/detail/light/${m.mid}/${semId}" target="_blank" rel="noopener">Modul in TUMonline öffnen ↗</a></p>`;
-    if (pm) h += `<p><button class="btn ghost danger" data-remove="${esc(code)}">Aus dem Plan entfernen</button></p>`;
+    if (m.mid) h += `<p><a class="ext" href="https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/slc.cm.reg/student/modules/detail/light/${m.mid}/${semId}" target="_blank" rel="noopener">Modul in TUMonline öffnen ↗</a></p>`;
+    if (pm) h += `<p><button class="btn ghost danger" data-remove="${esc(code)}">${m.custom ? 'Eigenes Modul löschen' : 'Aus dem Plan entfernen'}</button></p>`;
     h += '</div></div>';
     root.innerHTML = '<div class="scrim" id="scrim"></div>' + h;
     root.hidden = false; document.body.classList.add('noscroll');
@@ -375,7 +384,7 @@
     if (!t) return;
     if (t.dataset.add) { e.stopPropagation(); const s = suggestSem(t.dataset.add); setMod(t.dataset.add, { sem: s, status: 'planned' }); toast(`${t.dataset.add} → ${semShort(s)}`); return; }
     if (t.dataset.open) { openModule(t.dataset.open); return; }
-    if (t.dataset.remove) { removeMod(t.dataset.remove); closeSheet(); return; }
+    if (t.dataset.remove) { if (plan.custom) delete plan.custom[t.dataset.remove]; removeMod(t.dataset.remove); closeSheet(); return; }
     if (t.dataset.delblock) { plan.blocks = plan.blocks.filter(b => b.id !== t.dataset.delblock); save(); return; }
     if (t.dataset.block) { toast('Eigener Termin: unten in der Liste entfernen'); return; }
     switch (t.id) {
@@ -398,6 +407,13 @@
     const f = e.target, d = Object.fromEntries(new FormData(f));
     if (f.id === 'blk') { if (d.from >= d.to) return alert('Ende muss nach dem Beginn liegen.'); plan.blocks = plan.blocks || []; plan.blocks.push({ id: Date.now().toString(36), day: +d.day, from: d.from, to: d.to, label: d.label || 'Eigener Termin', sem: d.sem === 'all' ? 'all' : +d.sem }); save(); }
     if (f.id === 'syncForm') { window.SYNC.configure(d.repo, d.token); render(); }
+    if (f.id === 'outForm') {
+      const code = d.code.trim().toUpperCase(); if (!code) return;
+      const known = CAT.modules[code] && !CAT.modules[code].custom;
+      if (!known) { if (!d.n || !d.cr) return alert('Für Module ohne TUMonline-Daten bitte Name und ECTS angeben.'); plan.custom = plan.custom || {}; plan.custom[code] = { n: d.n.trim(), cr: +d.cr, tu: d.tu }; }
+      if (!plan.mods[code]) plan.mods[code] = { sem: 0, status: 'planned' };
+      save(); toast(`${code} ${known ? 'ist schon im Katalog, ' : ''}auf die Merkliste gesetzt`); openModule(code);
+    }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && route().m) closeSheet(); });
   window.addEventListener('hashchange', render);

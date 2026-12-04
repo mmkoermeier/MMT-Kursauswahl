@@ -59,8 +59,13 @@
   }
 
   /* Plätze, in die ein Modul passt: "area" oder "area/sub" */
-  function slotsFor(code, A) {
+  const isOut = m => !!(m && (m.x || m.custom));   /* Modul außerhalb des Studienplans (Zusatz aus config.json oder selbst angelegt) */
+  function slotsFor(code, A, m) {
     const out = [];
+    if (isOut(m)) {   /* nur manuell anrechenbar, in jeden Bereich außer der Thesis */
+      for (const a of A) { if (a.unset || a.key === 'thesis') continue; if (a.subs.length) for (const s of a.subs) out.push(a.key + '/' + s.id); else out.push(a.key); }
+      return out;
+    }
     for (const a of A) {
       if (a.unset || !a.codes || !a.codes.has(code)) continue;
       if (a.subs.length) { for (const s of a.subs) if (s.codes.has(code)) out.push(a.key + '/' + s.id); }
@@ -76,13 +81,14 @@
     for (const a of A) { if (a.subs.length) for (const s of a.subs) slotMin[a.key + '/' + s.id] = s.min; else slotMin[a.key] = a.min; }
     for (const k in slotMin) fill[k] = 0;
     const res = {}, elig = {};
-    for (const c of mods) elig[c] = slotsFor(c, A);
+    for (const c of mods) elig[c] = slotsFor(c, A, C.mod(c));
     const put = (c, k) => { res[c] = k; if (k in fill) fill[k] += C.cr(c); };
     const free = [];
     for (const c of mods) {
       const o = plan.mods[c].assign;
       if (o === 'extra') res[c] = 'extra';
       else if (o && elig[c].includes(o)) put(c, o);
+      else if (isOut(C.mod(c))) res[c] = 'extra';   /* ohne Genehmigung zählt es nicht automatisch */
       else free.push(c);
     }
     const nCand = {};
@@ -165,6 +171,7 @@
       R.areas.push(ar);
     }
     for (const c in res) { if (res[c] === 'extra') R.extra.push(c); if (res[c] === 'none') R.none.push(c); }
+    for (const c in res) if (isOut(C.mod(c)) && res[c] !== 'extra') issues.push({ lv: 'warn', t: `${c} ${C.mod(c).n}: steht nicht im MMT-Studienplan. Anrechnung nur mit Genehmigung des Prüfungsausschusses (Antrag vor Belegung klären).` });
     for (const c of R.none) issues.push({ lv: 'warn', t: `${c} ${C.mod(c).n}: passt in keinen Bereich der gewählten Schwerpunkte (zählt nicht).` });
     if (R.total < C.cfg.rules.total) issues.push({ lv: 'open', t: `Gesamt: ${R.total} von ${C.cfg.rules.total} ECTS angerechnet.` });
 
@@ -194,6 +201,6 @@
     return R;
   }
 
-  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate };
+  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate, isOut };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MMT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

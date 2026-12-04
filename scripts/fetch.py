@@ -10,7 +10,7 @@ Usage: python scripts/fetch.py [--only CODE,CODE] [--out data]
 Exit code 0 = data written, 1 = run failed (nothing written).
 """
 import argparse, concurrent.futures as cf, datetime, html, json, os, re, sys, threading, time
-import urllib.request, urllib.error
+import urllib.request, urllib.error, urllib.parse
 
 BASE = "https://campus.tum.de/tumonline"
 REST = BASE + "/ee/rest/"
@@ -340,6 +340,24 @@ def main():
     if tree_err or not mods:
         log("FEHLER: Studienplanbaum unvollständig, nichts geschrieben")
         return 1
+    # Zusatzmodule außerhalb des Studienplans (config.json "extra": Modulcodes)
+    in_tree = set(mods.values())
+    extra_mids = set()
+    for code in cfg.get("extra", []):
+        if code in in_tree:
+            log(f"Zusatzmodul {code} steht schon im Studienplan")
+            continue
+        j = get(f"{REST}slc.cm.reg/student/modules?q={urllib.parse.quote(code)}") or {}
+        hit = [r["content"]["moduleTemplateDto"] for r in j.get("resource") or []
+               if (r["content"].get("moduleTemplateDto") or {}).get("identification", "").upper() == code.upper()]
+        if not hit:
+            log(f"Zusatzmodul {code} nicht in TUMonline gefunden")
+            continue
+        mid = max(h["id"] for h in hit)
+        mods[mid] = hit[0]["identification"]
+        extra_mids.add(mid)
+    if extra_mids:
+        log(f"Zusatzmodule: {', '.join(mods[m] for m in extra_mids)}")
     todo = sorted(mods)
     if a.only:
         want = set(a.only.split(","))
@@ -435,7 +453,7 @@ def main():
             "mid": r["mid"], "n": r.get("n") or "", "ne": r.get("ne") or "", "cr": r.get("cr"), "tu": r.get("tu", "U"),
             "sp": f.get("sprache", ""), "dept": r.get("dept", ""), "pf": classify_exam(f.get("pruef")),
             "h": [f.get("h0", ""), f.get("h1", ""), f.get("h2", "")], "cnt": r["cnt"], "L": r["L"],
-            "ex": exams.get(code) or None}.items() if v not in (None, "", [], {})}
+            "ex": exams.get(code) or None, "x": 1 if r["mid"] in extra_mids else None}.items() if v not in (None, "", [], {})}
         desc[code] = {k: f[k] for k in ("lern", "inhalt", "pruef", "vora", "lehr", "lit", "verantw", "dauer", "turnus", "whF", "whE", "niveau") if f.get(k)}
     tree_out = {k: [x["parent"], x["kind"], x["code"], x["name"], x["ects"], x["role"]] for k, x in tree.items()}
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
