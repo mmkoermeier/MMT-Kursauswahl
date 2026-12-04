@@ -1,7 +1,7 @@
 /* MMT-Modulplaner: Oberfläche (Übersicht, Module, Plan, Woche, Prüfungen, Einstellungen, Modul-Panel). */
 (function () {
   'use strict';
-  const { semLabel, Catalog, evaluate, offer, slotsFor, areas, isOut } = window.MMT;
+  const { semLabel, Catalog, evaluate, offer, slotsFor, areas, isOut, gradeSim, GRADES } = window.MMT;
   const S = window.SCHED;
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -14,7 +14,7 @@
   const OFFER = { ja: ['✓', 'angeboten (aktuelle Daten)', 'ok'], vj: ['≈', 'angeboten laut Vorjahr', 'vj'], turnus: ['T', 'nur laut Turnus', 'tu'], unklar: ['?', 'Turnus unbekannt', 'tu'], nein: ['✕', 'nicht angeboten', 'no'], unbekannt: ['?', '', 'tu'] };
 
   let CFG, CAT, C, DESC = null, plan, R, ui;
-  const VIEWS = [['uebersicht', 'Übersicht', '◎'], ['module', 'Module', '☰'], ['plan', 'Plan', '▦'], ['woche', 'Woche', '◷'], ['pruefungen', 'Prüfungen', '✎'], ['einstellungen', 'Einstellungen', '⚙']];
+  const VIEWS = [['uebersicht', 'Übersicht', '◎'], ['module', 'Module', '☰'], ['plan', 'Plan', '▦'], ['woche', 'Woche', '◷'], ['pruefungen', 'Prüfungen', '✎'], ['noten', 'Noten', '★'], ['einstellungen', 'Einstellungen', '⚙']];
 
   /* ---------- Zustand ---------- */
   const emptyPlan = () => ({ v: 1, choice: {}, mods: {}, blocks: [], custom: {}, updatedAt: '' });
@@ -118,7 +118,7 @@
     sb.title = sc.msg || 'Gerätesync';
     const v = $('#view');
     const keepScroll = render.lastView === r.view + (r.arg || '') ? window.scrollY : 0;
-    v.innerHTML = ({ uebersicht: vUebersicht, module: vModule, plan: vPlan, woche: vWoche, pruefungen: vPruefungen, einstellungen: vEinst })[r.view](r);
+    v.innerHTML = ({ uebersicht: vUebersicht, module: vModule, plan: vPlan, woche: vWoche, pruefungen: vPruefungen, noten: vNoten, einstellungen: vEinst })[r.view](r);
     if (r.view === 'module') bindModule();
     if (r.view === 'plan') bindPlan();
     if (render.lastView !== r.view + (r.arg || '')) window.scrollTo(0, 0); else window.scrollTo(0, keepScroll);
@@ -149,6 +149,7 @@
         const ex = cs.reduce((t, c) => { const k = gk(C.mod(c)); return t + (k > 0 ? C.cr(c) * k / 100 : k === -1 ? C.cr(c) * 0.5 : 0); }, 0);
         return `<div class="kv"><span title="Gewichtet nach Anteil der Klausur an der Modulnote; „Klausur + Weiteres“ zählt halb. Ohne Thesis.">Notenanteil aus Klausuren</span><b>${Math.round(100 * ex / tot)} %</b></div>`; })()}
       ${R.grade ? `<div class="kv"><span>Notenschnitt (${R.grade.ects} ECTS mit Note)</span><b>${R.grade.avg.toFixed(2).replace('.', ',')} → ${String(R.grade.final).replace('.', ',')}</b></div>` : '<div class="kv"><span>Notenschnitt</span><span class="muted">Noten im Modul eintragen</span></div>'}
+      <p class="small"><a href="#/noten">Notenrechner: Hochrechnung, Zielnote, größte Hebel →</a></p>
       ${R.extra.length ? `<div class="kv"><span>Zusatzleistungen (zählen nicht)</span><b>${R.extra.reduce((s, c) => s + C.cr(c), 0)} ECTS</b></div>` : ''}
     </section>`;
     h += `<section class="card"><h2>Semester</h2><div class="sems">${R.sem.map(s => {
@@ -320,6 +321,43 @@
     return h;
   }
 
+  /* ---------- Notenrechner ---------- */
+  const fmtG = (g, n) => g == null || isNaN(g) ? '–' : g.toFixed(n == null ? 2 : n).replace('.', ',');
+  const gradeOpts = (sel, empty) => `<option value="">${empty}</option>` + GRADES.map(g => `<option value="${g}" ${sel != null && Math.abs(sel - g) < 1e-9 ? 'selected' : ''}>${fmtG(g, 1)}</option>`).join('');
+  function vNoten() {
+    const fill = ui.fill || 2.0, target = ui.target || 1.5;
+    const G = gradeSim(C, plan, R, { fill });
+    if (!G.W) return '<p class="empty">Noch keine Module im Plan. Unter „Module“ hinzufügen, dann rechnet der Notenrechner.</p>';
+    const need = G.need(target);
+    let h = '<div class="grid">';
+    h += `<section class="card"><h2>Stand</h2>
+      <div class="big"><b>${G.now ? fmtG(G.now.final, 1) : '–'}</b><span>${G.now ? `aktuell (Schnitt ${fmtG(G.now.avg)}, ${G.now.ects} ECTS benotet)` : 'noch keine Note eingetragen'}</span></div>
+      <div class="kv"><span>offen im Plan (ohne Note)</span><b>${G.openEcts} ECTS</b></div>
+      ${G.unplanned ? `<div class="kv"><span>noch nicht geplant</span><b>${G.unplanned} ECTS</b></div>` : ''}
+      <p class="muted small">Noten trägst du im Modul ein (Status „bestanden“ + Note). Die Gesamtnote ist das nach ECTS gewichtete Mittel, nach der ersten Nachkommastelle abgeschnitten: 1,59 ergibt 1,5.</p></section>`;
+    h += `<section class="card"><h2>Hochrechnung</h2>
+      <label class="fld"><span>Annahme für offene Module ohne eigene Erwartung</span><select id="gFill">${gradeOpts(fill, '2,0').replace('<option value="">2,0</option>', '')}</select></label>
+      <div class="big"><b>${fmtG(G.projected.final, 1)}</b><span>voraussichtliche Gesamtnote (Schnitt ${fmtG(G.projected.avg)})</span></div>
+      <table class="tbl"><tr><th>In allen offenen Modulen …</th><th>Gesamtnote</th></tr>${G.scenarios.map(x => `<tr class="${Math.abs(x.f - fill) < 1e-9 ? 'hl' : ''}"><td>${fmtG(x.f, 1)}</td><td><b>${fmtG(x.final, 1)}</b> <span class="muted small">(${fmtG(x.avg)})</span></td></tr>`).join('')}</table>
+      <p class="muted small">Module mit eigener Erwartung (unten) gehen mit dieser ein.</p></section>`;
+    h += `<section class="card"><h2>Zielnote</h2>
+      <label class="fld"><span>Ich möchte mindestens</span><select id="gTarget">${[1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.5].map(t => `<option value="${t}" ${Math.abs(t - target) < 1e-9 ? 'selected' : ''}>${fmtG(t, 1)}</option>`).join('')}</select></label>
+      ${!need ? '<p class="muted">Alle Module sind schon benotet.</p>' : !need.ok ? `<p class="bad">Nicht mehr erreichbar: Selbst mit 1,0 in allen offenen ${G.W - (G.now ? G.now.ects : 0)} ECTS reicht es nicht.</p>` : need.easy ? '<p class="ok">Sicher: Das klappt sogar mit 4,0 in allen offenen Modulen.</p>' : `<div class="big sm"><b>${fmtG(Math.floor(need.avg * 100) / 100)}</b><span>Schnitt, den du in den offenen ${G.W - (G.now ? G.now.ects : 0)} ECTS höchstens haben darfst</span></div><p class="muted small">Beispiel: Mit der Thesis (30 ECTS) auf 1,3 bleibt für den Rest ein Spielraum von ${(() => { const th = G.levers.find(x => x.slot === 'thesis'); if (!th) return '–'; const rest = G.W - (G.now ? G.now.ects : 0) - th.cr; if (!rest) return '–'; return fmtG(((need.avg * (rest + th.cr)) - 1.3 * th.cr) / rest); })()} im Schnitt.</p>`}
+    </section>`;
+    h += `</div><section class="card"><h2>Wo du am meisten bewegst</h2>
+      <p class="muted small">Sortiert nach Gewicht. „Eine Stufe“ heißt z. B. 2,0 statt 2,3. Bei Modulen ohne Klausur kannst du deine Stärke in Ausarbeitungen und Präsentationen ausspielen. Mit „Erwartung“ rechnest du durch, was passiert.</p>
+      <div class="tblwrap"><table class="tbl lev"><tr><th>Modul</th><th>ECTS</th><th>Anteil</th><th>eine Stufe</th><th>Benotung</th><th>Erwartung</th><th>Gesamt mit 1,3 / 2,3 / 3,3</th></tr>
+      ${G.levers.map(x => { const m = C.mod(x.code), a = G.whatIf(x.code, 1.3), b = G.whatIf(x.code, 2.3), c = G.whatIf(x.code, 3.3);
+        return `<tr><td><button class="lnk" data-open="${esc(x.code)}">${esc(short(m.n, 46))}</button><div class="muted small">${esc(slotLabel(x.slot))}</div></td><td data-l="ECTS">${x.cr}</td><td data-l="Anteil">${Math.round(100 * x.w)} %</td><td data-l="eine Stufe">−${fmtG(x.step, 3)}</td><td>${pfTags(m) || '<span class="muted small">–</span>'}</td>
+          <td data-l="Erwartung"><select data-expect="${esc(x.code)}">${gradeOpts(x.exp, 'Annahme')}</select></td><td class="nowrap" data-l="Gesamt mit 1,3 / 2,3 / 3,3">${fmtG(a.final, 1)} / ${fmtG(b.final, 1)} / ${fmtG(c.final, 1)}</td></tr>`; }).join('')}
+      ${G.unplanned ? `<tr class="muted"><td>noch nicht geplant</td><td data-l="ECTS">${G.unplanned}</td><td data-l="Anteil">${Math.round(100 * G.unplanned / G.W)} %</td><td data-l="eine Stufe">−${fmtG(0.3 * G.unplanned / G.W, 3)}</td><td></td><td data-l="Erwartung">Annahme</td><td></td></tr>` : ''}</table></div></section>`;
+    h += `<section class="card"><h2>Zusatzleistungen statt Pflicht-ECTS</h2>${G.swaps.length ? `<p class="muted small">Du hast mehr als ${CFG.rules.total} ECTS angerechnet. Diese benoteten Module könntest du als Zusatzleistung führen, ohne dass ein Bereich unter sein Minimum fällt. Ob du das selbst wählen darfst, kläre vorher mit der Studienberatung bzw. dem Prüfungsausschuss.</p>
+      <ul class="list">${G.swaps.map(x => `<li><button class="lnk" data-open="${esc(x.code)}">${esc(C.mod(x.code).n)}</button> (${fmtG(x.g, 1)}, ${x.cr} ECTS) → Gesamt <b>${fmtG(x.final, 1)}</b> <span class="muted small">(Schnitt ${fmtG(x.avg)}, −${fmtG(x.gain, 3)})</span></li>`).join('')}</ul>`
+      : `<p class="muted small">Wenn du mehr als ${CFG.rules.total} ECTS belegst, zeigt dieser Abschnitt, welche schlechter benoteten Module du als Zusatzleistung führen könntest, ohne die Mindestanforderungen zu verletzen.</p>`}
+      <p class="muted small">Bereits bestandene Prüfungen lassen sich in der Regel nicht zur Notenverbesserung wiederholen. Prüf das im Zweifel in der APSO/FPSO.</p></section>`;
+    return h;
+  }
+
   /* ---------- Einstellungen ---------- */
   function vEinst() {
     const sc = window.SYNC.status(), cfg = window.SYNC.config();
@@ -356,7 +394,9 @@
       <label class="fld"><span>Semester</span><select data-f="sem"><option value="">nicht im Plan</option><option value="0" ${pm && !pm.sem ? 'selected' : ''}>Merkliste</option>${CAT.P.map((pp, k) => `<option value="${k + 1}" ${pm && pm.sem === k + 1 ? 'selected' : ''}>${k + 1}. ${esc(semLabel(pp))} ${OFFER[offer(C, code, pp).st][0]}</option>`).join('')}</select></label>
       <label class="fld"><span>Status</span><select data-f="status" ${pm ? '' : 'disabled'}>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${pm && (pm.status || 'planned') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="fld"><span>Anrechnung</span><select data-f="assign" ${pm ? '' : 'disabled'}><option value="">automatisch${pm && R.assign[code] && !pm.assign ? ' (' + esc(slotLabel(R.assign[code])) + ')' : ''}</option>${elig.map(k => `<option value="${esc(k)}" ${pm && pm.assign === k ? 'selected' : ''}>${esc(slotLabel(k))}</option>`).join('')}<option value="extra" ${pm && pm.assign === 'extra' ? 'selected' : ''}>Zusatzleistung (zählt nicht)</option></select></label>
-      <label class="fld"><span>Note</span><input data-f="grade" inputmode="decimal" placeholder="z. B. 1,7" value="${esc(pm && pm.grade || '')}" ${pm ? '' : 'disabled'}></label></div>
+      <label class="fld"><span>Note</span><input data-f="grade" inputmode="decimal" placeholder="z. B. 1,7" value="${esc(pm && pm.grade || '')}" ${pm ? '' : 'disabled'}></label>
+      ${pm && !pm.grade ? `<label class="fld"><span>Erwartete Note (für den Notenrechner)</span><select data-f="expect">${gradeOpts(pm.expect != null ? +pm.expect : null, 'keine Annahme')}</select></label>` : ''}</div>
+      ${(() => { if (!pm || pm.grade || !R.assign[code] || ['extra', 'none'].includes(R.assign[code])) return ''; const G = gradeSim(C, plan, R, { fill: ui.fill || 2.0 }); const L = [1.0, 1.7, 2.3, 3.0].map(g => [g, G.whatIf(code, g)]).filter(x => x[1]); return L.length ? `<p class="small muted">Gesamtnote mit … ${L.map(([g, w]) => `${fmtG(g, 1)} → <b>${fmtG(w.final, 1)}</b>`).join(' · ')} <a href="#/noten">Notenrechner</a></p>` : ''; })()}
       <div class="row">${pm ? `<label class="chk"><input type="checkbox" data-f="noLecture" ${pm.noLecture ? 'checked' : ''}> Vorlesung nicht besuchen (zählt nicht für Überschneidungen)</label><label class="chk"><input type="checkbox" data-f="examReg" ${pm.examReg ? 'checked' : ''}> zur Prüfung angemeldet</label>` : `<button class="btn" data-add="${esc(code)}">＋ Zum Plan (${suggestSem(code) ? suggestSem(code) + '. Semester' : 'Merkliste'})</button>`}</div>
       ${elig.length ? '' : '<p class="warn small">Passt in keinen Bereich deiner gewählten Schwerpunkte.</p>'}</section>`;
     /* Angebot */
@@ -428,6 +468,9 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.choice) { plan.choice[t.dataset.choice] = t.value || undefined; save(); }
+    if (t.dataset.expect) { setMod(t.dataset.expect, { expect: t.value ? +t.value : undefined }); }
+    if (t.id === 'gFill') { ui.fill = +t.value || 2.0; saveUi(); render(); }
+    if (t.id === 'gTarget') { ui.target = +t.value; saveUi(); render(); }
     if (t.id === 'imp' && t.files[0]) t.files[0].text().then(s => { try { const p = JSON.parse(s); if (!p.mods) throw 0; plan = Object.assign(emptyPlan(), p); save(); toast('Plan importiert'); } catch (er) { alert('Keine gültige Plan-Datei.'); } });
   });
   document.addEventListener('submit', e => {

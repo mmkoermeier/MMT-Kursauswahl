@@ -182,3 +182,19 @@ details { border-bottom: 1px solid var(--line); padding: 6px 0; } summary { curs
 .tag.tag-k { background: var(--bg); color: var(--muted); }
 .tag.tag-mix { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .tag.tag-bo { background: var(--pri-bg); color: var(--pri); border-color: transparent; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 6px 0; }
+.tbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr.hl td { background: var(--pri-bg); }
+.tbl select { font-size: 13px; padding: 3px 5px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); min-height: 30px; }
+.tblwrap { overflow-x: auto; } .nowrap { white-space: nowrap; }
+.lev td:nth-child(5) .tag { margin: 1px 0; }
+@media (max-width: 640px) {
+  .lev tr:first-child { display: none; }
+  .lev tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .lev td { border: 0; padding: 2px 0; }
+  .lev td:first-child, .lev td:nth-child(5) { grid-column: 1 / -1; }
+  .lev td:nth-child(6), .lev td:nth-child(7) { grid-column: span 3; }
+  .lev td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--muted); }
+  .lev td:empty { display: none; }
+}

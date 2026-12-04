@@ -201,6 +201,67 @@
     return R;
   }
 
-  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate, isOut };
+  /* ---------- Notenrechner ----------
+     Gesamtnote = nach ECTS gewichtetes Mittel der angerechneten Module, nach der ersten Nachkommastelle abgeschnitten.
+     opts.fill: angenommene Note für offene Module ohne eigene Erwartung (Standard 2,0) */
+  const GRADES = [1.0, 1.3, 1.7, 2.0, 2.3, 2.7, 3.0, 3.3, 3.7, 4.0];
+  const num = v => { const g = parseFloat(String(v == null ? '' : v).replace(',', '.')); return g >= 1 && g <= 4 ? g : null; };
+  const trunc = a => Math.floor(a * 10 + 1e-9) / 10;
+  function gradeSim(C, plan, R, opts) {
+    opts = opts || {};
+    const fill = num(opts.fill) || 2.0, total = C.cfg.rules.total;
+    const counted = Object.keys(R.assign).filter(c => R.assign[c] !== 'extra' && R.assign[c] !== 'none');
+    const graded = [], open = [];
+    for (const c of counted) {
+      const pm = plan.mods[c], g = num(pm.grade);
+      if (g !== null) graded.push({ code: c, cr: C.cr(c), g });
+      else open.push({ code: c, cr: C.cr(c), exp: num(pm.expect), slot: R.assign[c] });
+    }
+    const crSum = L => L.reduce((t, x) => t + x.cr, 0);
+    const Wg = crSum(graded), Sg = graded.reduce((t, x) => t + x.cr * x.g, 0);
+    const unplanned = Math.max(0, total - Wg - crSum(open));   /* ECTS, die im Plan noch fehlen */
+    const W = Wg + crSum(open) + unplanned;
+    const project = f => {   /* Hochrechnung: offene Module mit Erwartung oder f */
+      const s = Sg + open.reduce((t, x) => t + x.cr * (x.exp || f), 0) + unplanned * f;
+      return W ? s / W : null;
+    };
+    const avg = project(fill);
+    const res = {
+      now: Wg ? { avg: Sg / Wg, final: trunc(Sg / Wg), ects: Wg } : null,
+      openEcts: crSum(open), unplanned, W,
+      projected: avg !== null ? { avg, final: trunc(avg) } : null,
+      scenarios: GRADES.slice(0, 7).map(f => { const a = project(f); return { f, avg: a, final: trunc(a) }; }),
+      /* Hebel: Wirkung einer Notenstufe (0,3 bzw. 0,4) im Modul auf den Gesamtschnitt */
+      levers: open.map(x => Object.assign({ w: x.cr / W, step: 0.3 * x.cr / W }, x)).sort((a, b) => b.cr - a.cr || a.code.localeCompare(b.code))
+    };
+    /* nötiger Schnitt in allen offenen ECTS für eine Zielnote (abgeschnitten: Ziel 1,5 heißt Schnitt unter 1,6) */
+    const Wo = W - Wg;
+    res.need = target => {
+      const t = num(target); if (t === null || !Wo) return null;
+      const x = ((t + 0.1 - 1e-6) * W - Sg) / Wo;
+      return { avg: x, ok: x >= 1.0, easy: x >= 4.0 };
+    };
+    /* Wirkung einzelner Noten in einem Modul auf den Gesamtschnitt (übrige offene Module mit Annahme) */
+    res.whatIf = (code, g) => {
+      const x = open.find(o => o.code === code); if (!x || !W) return null;
+      const s = Sg + open.reduce((t, o) => t + o.cr * (o.code === code ? g : (o.exp || fill)), 0) + unplanned * fill;
+      return { avg: s / W, final: trunc(s / W) };
+    };
+    /* Umwidmen: benotetes Modul als Zusatzleistung führen, wenn alle Mindestanforderungen trotzdem erfüllt bleiben */
+    res.swaps = [];
+    if (R.total > total) for (const x of graded) {
+      const k = R.assign[x.code], [ak, sk] = k.split('/');
+      const ar = R.areas.find(a => a.key === ak); if (!ar || ak === 'thesis') continue;
+      const sub = sk && ar.subs.find(s => s.id === sk);
+      if (ar.counted - x.cr < ar.min || (sub && sub.filled - x.cr < sub.min) || R.total - x.cr < total) continue;
+      const W2 = W - x.cr, s2 = Sg - x.cr * x.g + open.reduce((t, o) => t + o.cr * (o.exp || fill), 0) + unplanned * fill;
+      const a2 = s2 / W2;
+      if (avg !== null && a2 < avg - 1e-9) res.swaps.push({ code: x.code, g: x.g, cr: x.cr, avg: a2, final: trunc(a2), gain: avg - a2 });
+    }
+    res.swaps.sort((a, b) => b.gain - a.gain);
+    return res;
+  }
+
+  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate, isOut, gradeSim, GRADES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MMT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

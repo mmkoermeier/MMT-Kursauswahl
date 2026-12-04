@@ -146,4 +146,36 @@ assert.strictEqual(R.assign.OUT, 'wtw');
 assert.strictEqual(R.areas.find(a => a.key === 'wtw').counted, 6);
 assert.ok(R.issues.some(x => /nicht im MMT-Studienplan/.test(x.t)));
 
+// 14. Notenrechner: Hochrechnung, Zielnote, Hebel, Umwidmen
+delete cat.modules.OUT;
+let gp = plan({ SEM1: 1, EM1: 1, EM2: 2, EM3: 3, EM4: 3, ITP: 1, DB: 1, SE: 2, ITS: 3, EM5: 2, DL: 2, AI: 3, APS: 3, MT: 4 },
+  { ITP: { grade: '1,3' }, DB: { grade: '2,7' }, SEM1: { grade: '1,0' }, MT: { expect: 1.3 } });
+R = M.evaluate(C, gp);
+let G = M.gradeSim(C, gp, R, { fill: 2.0 });
+assert.strictEqual(G.now.ects, 24);
+assert.ok(Math.abs(G.now.avg - (1.3 * 12 + 2.7 * 6 + 1.0 * 6) / 24) < 1e-9);
+assert.strictEqual(G.W, 120); assert.strictEqual(G.unplanned, 0);
+const exp = (1.3 * 12 + 2.7 * 6 + 1.0 * 6 + 1.3 * 30 + 2.0 * (120 - 24 - 30)) / 120;
+assert.ok(Math.abs(G.projected.avg - exp) < 1e-9, G.projected.avg + ' vs ' + exp);
+assert.strictEqual(G.levers[0].code, 'MT', 'Thesis hat den größten Hebel');
+assert.ok(Math.abs(G.levers[0].step - 0.3 * 30 / 120) < 1e-9);
+let nd = G.need(1.5);
+// mit dem nötigen Schnitt auf allen offenen ECTS landet man genau unter 1,6
+const tot = (1.3 * 12 + 2.7 * 6 + 1.0 * 6 + nd.avg * 96) / 120;
+assert.ok(tot < 1.6 && tot > 1.599, tot);
+assert.ok(G.need(1.0).ok === true || G.need(1.0).ok === false);
+const wi = G.whatIf('EM2', 1.0), wi2 = G.whatIf('EM2', 3.0);
+assert.ok(wi.avg < wi2.avg);
+// Umwidmen: mit 126 ECTS lässt sich die schlechte DB-Note nicht abgeben (Technik-Wahl braucht 18), RN schon
+gp.mods.RN = { sem: 2, status: 'passed', grade: '3,7' };
+R = M.evaluate(C, gp);
+G = M.gradeSim(C, gp, R, { fill: 2.0 });
+assert.ok(R.total === 126, R.total);
+assert.ok(G.swaps.some(x => x.code === 'RN'), JSON.stringify(G.swaps));
+assert.ok(!G.swaps.some(x => x.code === 'DB'));
+// unvollständiger Plan: fehlende ECTS gehen mit der Annahme ein
+G = M.gradeSim(C, plan({ ITP: 1 }, { ITP: { grade: '1,0' } }), M.evaluate(C, plan({ ITP: 1 }, { ITP: { grade: '1,0' } })), { fill: 2.0 });
+assert.strictEqual(G.unplanned, 108);
+assert.ok(Math.abs(G.projected.avg - (12 * 1.0 + 108 * 2.0) / 120) < 1e-9);
+
 console.log('ALL OK');

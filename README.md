@@ -10,6 +10,7 @@ Modulplaner für den **M.Sc. Management and Technology** an der TUM (FPSO vom 11
 | Module | Alle 550 Module des MMT-Studienbaums mit Suche und Filtern (Bereich, WiSe/SoSe, Benotung: ohne Klausur, Klausur höchstens 50 %, Notenbonus, nur Klausur, mündlich; Sprache), Plätze bei begrenzten Kursen |
 | Plan | Merkliste und 4 Semester, Verschieben per Auswahl oder Ziehen, Angebot je Semester (✓ aktuell, ≈ Vorjahr, T nur Turnus, ✕ nicht angeboten) |
 | Woche | Stundenplan je Semester mit Überschneidungen (auf echten Terminen), Gruppenwahl, Block- und Einzeltermine, eigene Termine (z. B. Werkstudentenjob) |
+| Noten | Notenrechner: aktueller Schnitt, Hochrechnung mit angenommenen bzw. erwarteten Noten, nötiger Schnitt für eine Zielnote, Module mit dem größten Hebel, mögliche Zusatzleistungen bei mehr als 120 ECTS |
 | Prüfungen | Prüfungstermine je Semester aus TUMonline, Konflikte und Prüfungen am selben Tag, An- und Abmeldefristen |
 | Modul-Panel | Lehrveranstaltungen mit Gruppen, Terminen, Plätzen und Anmeldeverfahren, Prüfungstermine, Stelle im Studienplan, Beschreibung, Anrechnung (automatisch, manuell oder als Zusatzleistung), Status und Note |
 

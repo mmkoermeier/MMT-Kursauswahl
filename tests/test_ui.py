@@ -45,7 +45,7 @@ def main():
             pg.on("console", lambda m: errors.append(f"{name} console: {m.text}") if m.type == "error" else None)
             pg.goto(base)
             pg.evaluate("p => localStorage.setItem('mmt-plan', JSON.stringify(p))", plan)
-            for view in ("uebersicht", "module", "plan", "woche/1", "woche/3", "pruefungen/1", "einstellungen"):
+            for view in ("uebersicht", "module", "plan", "woche/1", "woche/3", "pruefungen/1", "noten", "einstellungen"):
                 pg.goto(base + "#/" + view)
                 pg.reload()
                 pg.wait_for_selector("#view > *:not(.loading)")
@@ -82,6 +82,17 @@ def main():
             pg.select_option("[data-mf=form]", "k100"); pg.wait_for_timeout(300)
             assert "ohne Klausur" not in pg.inner_text("#mlist")
             pg.select_option("[data-mf=form]", ""); pg.wait_for_timeout(100)
+            # Notenrechner: Note und Erwartung eintragen, Hochrechnung reagiert
+            pg.evaluate("() => { const p = PLANER.plan; p.mods.CIT5230000.grade = '1,3'; p.mods.CIT5230000.status = 'passed'; localStorage.setItem('mmt-plan', JSON.stringify(p)); }")
+            pg.goto(base + "#/noten"); pg.reload(); pg.wait_for_selector(".lev")
+            before = pg.inner_text(".lev")
+            first = pg.locator("[data-expect]").first
+            first.select_option("1"); pg.wait_for_timeout(300)
+            assert pg.inner_text(".lev") != before or "1,0" in pg.inner_text(".lev")
+            pg.select_option("#gTarget", "1.3"); pg.wait_for_timeout(200)
+            assert "Zielnote" in pg.inner_text("#view")
+            if a.shots:
+                pg.screenshot(path=os.path.join(a.shots, f"{name}_noten.png"), full_page=True)
             # Modul außerhalb des Studienplans anlegen
             pg.goto(base + "#/module"); pg.click(".addout summary")
             pg.fill("#outForm [name=code]", "XY0001"); pg.fill("#outForm [name=n]", "Externes Seminar"); pg.fill("#outForm [name=cr]", "5")
