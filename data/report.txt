@@ -1,6 +1,6 @@
-Stand: 2026-12-09T04:14:53+00:00
+Stand: 2026-12-10T04:37:16+00:00
 Module: 539 (Fehler 0)
 Semester veröffentlicht: 2025W 2026S 2026W; genutzt: 2026W<-2026W, 2027S<-2026S, 2027W<-2026W, 2028S<-2026S
 Kurse: 709, davon mit Platzbegrenzung 305; Anmeldeverfahren 488
 Prüfungstermine: 355 für 309 Module
-Abrufe: 9381, Fehler 0, Dauer 988 s
+Abrufe: 9381, Fehler 0, Dauer 1203 s
