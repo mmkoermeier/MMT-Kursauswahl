@@ -14,6 +14,7 @@ import urllib.request, urllib.error, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from grading import grading  # noqa: E402
+import history  # noqa: E402
 
 BASE = "https://campus.tum.de/tumonline"
 REST = BASE + "/ee/rest/"
@@ -218,7 +219,13 @@ def letter(t):
     return "B" if w and s else "W" if w else "S" if s else "U"
 
 
-def fetch_module(mid, F, P):
+def offered(mid, tid):
+    """Gab es in diesem Semester Lehrveranstaltungen? (nur ein Abruf, für die Historie)"""
+    l = get(f"{MOD}{mid}/{tid}/courseGroupings/courses")
+    return len((l or {}).get("resource") or [])
+
+
+def fetch_module(mid, F, P, H=()):
     j = get(f"{MOD}{mid}/availableSemesters")
     terms = {}
     for r in (j or {}).get("resource") or []:
@@ -228,7 +235,9 @@ def fetch_module(mid, F, P):
     p0 = P[0]
     dterm = p0 if p0 in terms else ([k for k in keys if sem_key(k) <= sem_key(p0)] or keys or [None])[-1]
     det = module_detail(mid, terms[dterm]) if dterm else None
-    rec = {"mid": mid, "cnt": {}, "L": {}}
+    rec = {"mid": mid, "cnt": {}, "L": {}, "since": keys[0] if keys else ""}
+    for s in H:   # frühere Semester: nur ob angeboten
+        rec["cnt"][s] = offered(mid, terms[s]) if s in terms else -1
     for s in F:
         if s not in terms:
             rec["cnt"][s] = -1
@@ -335,6 +344,7 @@ def main():
     t0 = time.time()
     P = [sem_add(cfg["start"], i) for i in range(cfg.get("semesters", 4))]
     F = [sem_add(P[0], -2), sem_add(P[0], -1)] + P
+    H = [sem_add(P[0], -k) for k in range(cfg.get("history", 6), 2, -1)]   # Historie davor (Standard: 4 Semester)
     log(f"Studienplan {cfg['cv']}, Planungssemester {' '.join(P)}")
 
     tree, tree_err = crawl_tree(cfg["cv"], cfg["sj"], cfg["root"])
@@ -371,7 +381,7 @@ def main():
 
     def one(mid):
         try:
-            r, terms = fetch_module(mid, F, P)
+            r, terms = fetch_module(mid, F, P, H)
             recs[mid] = r
             with lock:
                 sem_ids.update(terms)
@@ -390,7 +400,7 @@ def main():
         return 1
 
     # published / needed semesters (same rule as the Maschinenwesen planner)
-    n = {s: sum(1 for r in recs.values() if r["cnt"].get(s, 0) > 0) for s in F}
+    n = {s: sum(1 for r in recs.values() if r["cnt"].get(s, 0) > 0) for s in F}   # H zählt nicht für "veröffentlicht"
     mx = {k: max([n[s] for s in F if s[-1] == k] or [0]) for k in "WS"}
     pub = [s for s in F if n[s] > 0 and n[s] >= 0.7 * mx[s[-1]]]
     need = {}
@@ -456,12 +466,12 @@ def main():
             "mid": r["mid"], "n": r.get("n") or "", "ne": r.get("ne") or "", "cr": r.get("cr"), "tu": r.get("tu", "U"),
             "sp": f.get("sprache", ""), "dept": r.get("dept", ""), "pf": classify_exam(f.get("pruef")), "gr": grading(f.get("pruef")),
             "h": [f.get("h0", ""), f.get("h1", ""), f.get("h2", "")], "cnt": r["cnt"], "L": r["L"],
-            "ex": exams.get(code) or None, "x": 1 if r["mid"] in extra_mids else None}.items() if v not in (None, "", [], {})}
+            "ex": exams.get(code) or None, "x": 1 if r["mid"] in extra_mids else None, "since": r.get("since") or None}.items() if v not in (None, "", [], {})}
         desc[code] = {k: f[k] for k in ("lern", "inhalt", "pruef", "vora", "lehr", "lit", "verantw", "dauer", "turnus", "whF", "whE", "niveau") if f.get(k)}
     tree_out = {k: [x["parent"], x["kind"], x["code"], x["name"], x["ects"], x["role"]] for k, x in tree.items()}
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     catalog = {"v": 1, "fetched": now, "program": cfg["program"], "cv": cfg["cv"], "root": str(cfg["root"]),
-               "P": P, "F": F, "pub": pub, "need": need, "nTerm": n, "semIds": sem_ids, "tree": tree_out, "modules": modules,
+               "P": P, "F": F, "H": H, "pub": pub, "need": need, "nTerm": n, "semIds": sem_ids, "tree": tree_out, "modules": modules,
                "courses": {str(k): v for k, v in courses.items()}, "rp": {str(k): v for k, v in rp.items() if v},
                "procs": {str(k): v for k, v in procs.items()}, "errors": errs[-100:]}
     if a.only:
@@ -477,6 +487,16 @@ def main():
         if n_old and len(modules) < 0.8 * n_old:   # Schutz: TUMonline hat nur einen Teil geliefert
             log(f"FEHLER: nur {len(modules)} statt bisher {n_old} Module, Daten bleiben unverändert")
             return 1
+        hist_path = os.path.join(a.out, "history.json")
+        try:
+            hist = json.load(open(hist_path, encoding="utf-8"))
+        except Exception:
+            hist = {}
+        n_hist = history.update(hist, old.get("modules") or {}, json.loads(json.dumps(modules)), now[:10])
+        if n_hist or not os.path.exists(hist_path):
+            log(f"Historie: {n_hist} Änderungen")
+            with open(hist_path, "w", encoding="utf-8") as fh:
+                json.dump(hist, fh, ensure_ascii=False, indent=0, sort_keys=True)
         same = {k: v for k, v in old.items() if k not in ("fetched", "errors")} == \
                json.loads(json.dumps({k: v for k, v in catalog.items() if k not in ("fetched", "errors")}))
         if same:

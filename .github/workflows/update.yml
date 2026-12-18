@@ -30,6 +30,7 @@ jobs:
         run: |
           node tests/test_rules.js
           python tests/test_grading.py
+          python tests/test_history.py
           node tests/test_data.js
 
       - name: Commit, wenn sich etwas geändert hat

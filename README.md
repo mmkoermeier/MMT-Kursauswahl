@@ -12,6 +12,7 @@ Modulplaner für den **M.Sc. Management and Technology** an der TUM (FPSO vom 11
 | Woche | Stundenplan je Semester mit Überschneidungen (auf echten Terminen), Gruppenwahl, Block- und Einzeltermine, eigene Termine (z. B. Werkstudentenjob) |
 | Noten | Notenrechner: aktueller Schnitt, Hochrechnung mit angenommenen bzw. erwarteten Noten, nötiger Schnitt für eine Zielnote, Module mit dem größten Hebel, mögliche Zusatzleistungen bei mehr als 120 ECTS |
 | Prüfungen | Prüfungstermine je Semester aus TUMonline, Konflikte und Prüfungen am selben Tag, An- und Abmeldefristen |
+| Historie | Je Modul: seit wann es in TUMonline existiert, in welchen Semestern seit WiSe 23/24 es angeboten wurde, Kennzeichnung „neu“ und Filter „Nur neue Module“. Der nächtliche Abruf protokolliert in `data/history.json`, wenn Module neu in den Studienplan kommen, wegfallen oder sich ECTS, Name, Turnus oder Klausuranteil ändern |
 | Modul-Panel | Lehrveranstaltungen mit Gruppen, Terminen, Plätzen und Anmeldeverfahren, Prüfungstermine, Stelle im Studienplan, Beschreibung, Anrechnung (automatisch, manuell oder als Zusatzleistung), Status und Note |
 
 **Module außerhalb des Studienplans** (andere Studiengänge, Ausland): unter *Module → Modul außerhalb des Studienplans hinzufügen* anlegen. Sie zählen erst, wenn du im Modul eine Anrechnung wählst (Genehmigung des Prüfungsausschusses vorher klären). Damit auch Termine, Plätze und Prüfungen geholt werden, den Modulcode in `config.json` unter `"extra"` eintragen, z. B. `"extra": ["CS0338"]`.
@@ -47,6 +48,7 @@ node tests/test_rules.js                # Regelprüfung und Termine (künstliche
 node tests/test_data.js                 # Plausibilität der echten Daten
 python tests/test_ui.py [--shots DIR]   # Playwright, Handy und Desktop
 python tests/test_grading.py            # Erkennung der Benotungsform (scripts/grading.py)
+python tests/test_history.py            # Änderungsprotokoll (scripts/history.py)
 ```
 
 | Datei | Inhalt |

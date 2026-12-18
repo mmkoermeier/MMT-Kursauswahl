@@ -178,4 +178,15 @@ G = M.gradeSim(C, plan({ ITP: 1 }, { ITP: { grade: '1,0' } }), M.evaluate(C, pla
 assert.strictEqual(G.unplanned, 108);
 assert.ok(Math.abs(G.projected.avg - (12 * 1.0 + 108 * 2.0) / 120) < 1e-9);
 
+// 15. Historie: seit wann, neu, Angebotsstreifen, Protokoll
+cat.H = ['2023W', '2024S', '2024W', '2025S']; cat.F = ['2025W', '2026S', '2026W', '2027S', '2027W', '2028S']; cat.pub = ['2025W', '2026S', '2026W'];
+cat.modules.EM1.since = '2012W'; cat.modules.EM1.cnt = { '2023W': 2, '2024S': 0, '2024W': 2, '2025S': 0, '2025W': 2, '2026S': 0, '2026W': 2, '2027S': 0, '2027W': 0, '2028S': -1 };
+cat.modules.EM5.since = '2025W'; cat.modules.EM5.cnt = { '2023W': -1, '2024S': -1, '2024W': -1, '2025S': -1, '2025W': 1, '2026S': 0, '2026W': 1, '2027S': 0 };
+let hi = M.moduleHistory(C, 'EM1', {});
+assert.strictEqual(hi.isNew, false); assert.strictEqual(hi.offeredPast, 4); assert.strictEqual(hi.pastTotal, 7);
+assert.deepStrictEqual(hi.strip.map(x => x.st).slice(-3), ['offen', 'offen', 'offen'], 'zukünftige Semester sind noch nicht veröffentlicht');
+hi = M.moduleHistory(C, 'EM5', { modules: { EM5: { add: '2026-12-18', ch: [['2026-12-18', 'cr', 5, 6]] } } });
+assert.strictEqual(hi.isNew, true); assert.strictEqual(hi.added, '2026-12-18'); assert.strictEqual(hi.changes.length, 1);
+assert.strictEqual(hi.strip[0].st, 'nv');
+
 console.log('ALL OK');

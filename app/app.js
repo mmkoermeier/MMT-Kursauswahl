@@ -1,7 +1,7 @@
 /* MMT-Modulplaner: Oberfläche (Übersicht, Module, Plan, Woche, Prüfungen, Einstellungen, Modul-Panel). */
 (function () {
   'use strict';
-  const { semLabel, Catalog, evaluate, offer, slotsFor, areas, isOut, gradeSim, GRADES } = window.MMT;
+  const { semLabel, Catalog, evaluate, offer, slotsFor, areas, isOut, gradeSim, GRADES, moduleHistory } = window.MMT;
   const S = window.SCHED;
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -13,7 +13,7 @@
   const STATUS = { planned: 'geplant', registered: 'angemeldet', passed: 'bestanden', failed: 'nicht bestanden' };
   const OFFER = { ja: ['✓', 'angeboten (aktuelle Daten)', 'ok'], vj: ['≈', 'angeboten laut Vorjahr', 'vj'], turnus: ['T', 'nur laut Turnus', 'tu'], unklar: ['?', 'Turnus unbekannt', 'tu'], nein: ['✕', 'nicht angeboten', 'no'], unbekannt: ['?', '', 'tu'] };
 
-  let CFG, CAT, C, DESC = null, plan, R, ui;
+  let CFG, CAT, C, DESC = null, HIST = {}, plan, R, ui;
   const VIEWS = [['uebersicht', 'Übersicht', '◎'], ['module', 'Module', '☰'], ['plan', 'Plan', '▦'], ['woche', 'Woche', '◷'], ['pruefungen', 'Prüfungen', '✎'], ['noten', 'Noten', '★'], ['einstellungen', 'Einstellungen', '⚙']];
 
   /* ---------- Zustand ---------- */
@@ -66,6 +66,13 @@
     if (g.k === 0) for (const t of (m.pf || []).filter(t => ['Ausarbeitung', 'Präsentation', 'Projekt'].includes(t))) out.push(`<span class="tag">${esc(t)}</span>`);
     return out.join('');
   }
+  /* Neu-Kennzeichnung: neu in TUMonline (seit höchstens 2 Semestern vor Studienbeginn) oder neu im Studienplan (laut Protokoll) */
+  function newTag(c) {
+    const h = moduleHistory(C, c, HIST); if (!h) return '';
+    if (h.added) return `<span class="tag tag-new" title="Seit ${fmtD(h.added)} im MMT-Studienplan">neu im Studienplan</span>`;
+    if (h.isNew) return `<span class="tag tag-new" title="Gibt es in TUMonline erst seit ${esc(semLabel(h.since))}">neu seit ${esc(semLabel(h.since))}</span>`;
+    return '';
+  }
   const GRADING = [['', 'Alle Benotungsformen'], ['k0', 'Ohne Klausur'], ['k50', 'Klausur höchstens 50 % (oder keine)'], ['bonus', 'Klausur mit Notenbonus'], ['mix', 'Klausur + Weiteres (Anteil unklar)'], ['k100', 'Nur Klausur'], ['oral', 'Mündliche Prüfung']];
   function gradingOk(m, f) {
     const k = gk(m), g = m.gr || {};
@@ -103,6 +110,7 @@
   function closeSheet() { const r = route(); go(r.view, r.arg); }
 
   function render() {
+    if (!CAT || !plan) return;   /* Daten laden noch */
     for (const k in semSched) delete semSched[k];
     /* selbst angelegte Module (außerhalb des Studienplans und ohne TUMonline-Daten) in den Katalog einblenden */
     for (const c in CAT.modules) if (CAT.modules[c].custom && !(plan.custom || {})[c]) delete CAT.modules[c];
@@ -187,7 +195,8 @@
       ${sel('area', filterOptions())}${sel('season', [['', 'WiSe + SoSe'], ['W', 'im WiSe'], ['S', 'im SoSe']])}
       ${sel('form', GRADING)}
       ${sel('lang', [['', 'Alle Sprachen'], ['Englisch', 'Englisch'], ['Deutsch', 'Deutsch']])}
-      <label class="chk"><input type="checkbox" data-mf="hide" ${f.hide ? 'checked' : ''}> Geplante ausblenden</label></div>
+      <label class="chk"><input type="checkbox" data-mf="hide" ${f.hide ? 'checked' : ''}> Geplante ausblenden</label>
+      <label class="chk"><input type="checkbox" data-mf="neu" ${f.neu ? 'checked' : ''}> Nur neue Module</label></div>
       <details class="card addout" ${f.area === 'out' ? 'open' : ''}><summary>Modul außerhalb des Studienplans hinzufügen</summary>
         <p class="muted small">Für Module, die nicht im MMT-Studienbaum stehen (z. B. aus anderen Studiengängen oder aus dem Ausland). Sie zählen erst, wenn du im Modul eine Anrechnung wählst. Klär die Anerkennung vorher mit dem Prüfungsausschuss bzw. der Studienberatung.</p>
         <form id="outForm" class="row"><input name="code" placeholder="Modulcode, z. B. CS0338" required style="flex:1 1 150px"><input name="n" placeholder="Name" style="flex:2 1 220px"><input name="cr" type="number" min="1" max="30" placeholder="ECTS" style="width:90px"><select name="tu"><option value="U">Turnus ?</option><option value="W">WiSe</option><option value="S">SoSe</option><option value="B">WiSe+SoSe</option></select><button class="btn">Hinzufügen</button></form>
@@ -208,6 +217,7 @@
       if (f.hide && plan.mods[c]) return false;
       if (f.season && !(m.tu === f.season || m.tu === 'B' || Object.keys(m.cnt || {}).some(s => s[4] === f.season && m.cnt[s] > 0))) return false;
       if (f.form && !gradingOk(m, f.form)) return false;
+      if (f.neu) { const h = moduleHistory(C, c, HIST); if (!h || !(h.isNew || h.added)) return false; }
       if (f.lang && !(m.sp || '').includes(f.lang)) return false;
       if (q) { const hay = (c + ' ' + m.n + ' ' + (m.ne || '') + ' ' + (m.dept || '') + ' ' + Object.values(m.L || {}).flat().map(x => x[3]).join(' ')).toLowerCase(); if (!q.split(/\s+/).every(w => hay.includes(w))) return false; }
       return true;
@@ -218,7 +228,7 @@
       const m = C.mod(c), pm = plan.mods[c], L = limited(c);
       const sl = isOut(m) ? [] : slotsFor(c, A, m).map(slotLabel);
       return `<li class="mrow ${pm ? 'in' : ''}" data-open="${esc(c)}"><div class="mt"><b>${esc(m.n)}</b><span class="code">${esc(c)}</span></div>
-        <div class="mm"><span class="tag">${m.cr || '?'} ECTS</span><span class="tag">${tuTxt(m.tu)}</span>${m.sp ? `<span class="tag">${esc(m.sp)}</span>` : ''}${pfTags(m)}${L ? `<span class="tag ${L.full ? 'bad' : 'lim'}">begrenzt ${L.cf}/${L.mx}</span>` : ''}${isOut(m) ? '<span class="tag lim">außerhalb Studienplan</span>' : ''}${sl.length ? `<span class="tag fit">${esc(sl.join(' / '))}</span>` : ''}</div>
+        <div class="mm"><span class="tag">${m.cr || '?'} ECTS</span><span class="tag">${tuTxt(m.tu)}</span>${m.sp ? `<span class="tag">${esc(m.sp)}</span>` : ''}${pfTags(m)}${L ? `<span class="tag ${L.full ? 'bad' : 'lim'}">begrenzt ${L.cf}/${L.mx}</span>` : ''}${newTag(c)}${isOut(m) ? '<span class="tag lim">außerhalb Studienplan</span>' : ''}${sl.length ? `<span class="tag fit">${esc(sl.join(' / '))}</span>` : ''}</div>
         <div class="ma">${pm ? `<span class="insem">${pm.sem ? pm.sem + '. Sem' : 'Merkliste'}</span>` : `<button class="add" data-add="${esc(c)}" title="Zum Plan hinzufügen">＋</button>`}</div></li>`;
     }).join('')}</ul>${rows.length > lim ? `<button class="btn ghost" id="mmore">Weitere ${rows.length - lim} anzeigen</button>` : ''}`;
     void cur;
@@ -401,6 +411,17 @@
       ${elig.length ? '' : '<p class="warn small">Passt in keinen Bereich deiner gewählten Schwerpunkte.</p>'}</section>`;
     /* Angebot */
     h += `<section><h3>Angebot</h3><div class="offers">${CAT.P.map((pp, k) => { const o = offer(C, code, pp); return `<span class="ob ob-${OFFER[o.st][2]}">${OFFER[o.st][0]}</span> ${k + 1}. ${esc(semLabel(pp))}: ${OFFER[o.st][1]}${o.from && o.st === 'vj' ? ' (' + esc(semLabel(o.from)) + ')' : ''}`; }).join('<br>')}</div></section>`;
+    /* Historie */
+    const hi = moduleHistory(C, code, HIST);
+    if (hi && !m.custom) {
+      const ST = { ja: ['✓', 'angeboten'], nein: ['–', 'nicht angeboten'], offen: ['·', 'noch nicht veröffentlicht'], nv: ['', 'Modul gab es noch nicht'] };
+      h += `<section><h3>Historie</h3>
+        <p class="small">${hi.since ? `In TUMonline seit <b>${esc(semLabel(hi.since))}</b>${hi.isNew ? ' <span class="tag tag-new">neu</span>' : ''}` : 'Seit wann es das Modul gibt, ist unbekannt.'}${hi.pastTotal ? ` · in ${hi.offeredPast} von ${hi.pastTotal} vergangenen Semestern angeboten` : ''}</p>
+        <div class="hist">${hi.strip.map(x => `<span class="hs hs-${x.st}" title="${esc(semLabel(x.s))}: ${ST[x.st][1]}${x.n > 1 ? ' (' + x.n + ' LV-Gruppierungen)' : ''}"><i>${ST[x.st][0]}</i><small>${x.s[4] === 'W' ? 'WS' : 'SS'}${x.s.slice(2, 4)}</small></span>`).join('')}</div>
+        ${hi.added ? `<p class="small">Neu im MMT-Studienplan seit ${fmtD(hi.added)}.</p>` : ''}
+        ${hi.changes.length ? `<ul class="list small">${hi.changes.slice().reverse().map(([d, f, a, b]) => `<li>${fmtD(d)}: ${esc({ cr: 'ECTS', n: 'Name', tu: 'Turnus', k: 'Klausuranteil' }[f] || f)} ${f === 'k' ? `${a < 0 ? 'unklar' : a + ' %'} → ${b < 0 ? 'unklar' : b + ' %'}` : f === 'tu' ? `${esc(tuTxt(a))} → ${esc(tuTxt(b))}` : `${esc(a)} → ${esc(b)}`}</li>`).join('')}</ul>` : ''}
+        ${HIST.since ? `<p class="muted small">Änderungen werden seit ${fmtD(HIST.since)} protokolliert.</p>` : ''}</section>`;
+    }
     /* Lehrveranstaltungen */
     const L = (m.L && m.L[q]) || [];
     h += `<section><h3>Lehrveranstaltungen ${esc(semLabel(p))}${q && q !== p ? ` <small class="muted">(Daten aus ${esc(semLabel(q))})</small>` : ''}</h3>`;
@@ -495,6 +516,7 @@
       const [cfg, cat] = await Promise.all([fetch('config.json', { cache: 'no-cache' }).then(r => r.json()), fetch('data/catalog.json', { cache: 'no-cache' }).then(r => r.json())]);
       CFG = cfg; CAT = cat; C = Catalog(cat, cfg);
     } catch (e) { $('#view').innerHTML = `<p class="bad">Moduldaten konnten nicht geladen werden (${esc(e.message)}). Die Seite muss über einen Webserver laufen (GitHub Pages oder <code>python -m http.server</code>).</p>`; return; }
+    try { HIST = await (await fetch('data/history.json', { cache: 'no-cache' })).json(); } catch (e) { HIST = {}; }
     plan = loadPlan();
     window.SYNC.init({ getPlan: () => plan, setPlan: p => { plan = Object.assign(emptyPlan(), p); localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); render(); }, onStatus: () => { if (CAT) { const sb = $('#syncBtn'); const sc = window.SYNC.status(); sb.textContent = sc.st === 'aus' ? '☁ Sync aus' : sc.st === 'fehler' ? '☁ Fehler' : sc.st === 'läuft' ? '☁ …' : '☁ Sync'; sb.className = 'sync s-' + (sc.st === 'ok' ? 'ok' : sc.st === 'fehler' ? 'err' : 'off'); sb.title = sc.msg || ''; } } });
     window.PLANER = { get plan() { return plan; }, get R() { return R; }, C, CAT };   /* für Tests und die Konsole */

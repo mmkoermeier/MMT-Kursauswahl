@@ -93,6 +93,15 @@ def main():
             assert "Zielnote" in pg.inner_text("#view")
             if a.shots:
                 pg.screenshot(path=os.path.join(a.shots, f"{name}_noten.png"), full_page=True)
+            # Historie: neue Module filtern, Historie im Modul
+            pg.goto(base + "#/module"); pg.fill("#mq", ""); pg.check("[data-mf=neu]"); pg.wait_for_timeout(300)
+            assert pg.locator(".mrow").count() >= 1 and "neu" in pg.inner_text("#mlist")
+            pg.uncheck("[data-mf=neu]"); pg.wait_for_timeout(100)
+            pg.goto(base + "#/module?m=WI000946"); pg.wait_for_selector(".sheet .hist")
+            assert "In TUMonline seit" in pg.inner_text(".sheet")
+            if a.shots:
+                pg.locator(".sheet .hist").scroll_into_view_if_needed(); pg.screenshot(path=os.path.join(a.shots, f"{name}_historie.png"))
+            pg.keyboard.press("Escape")
             # Modul außerhalb des Studienplans anlegen
             pg.goto(base + "#/module"); pg.click(".addout summary")
             pg.fill("#outForm [name=code]", "XY0001"); pg.fill("#outForm [name=n]", "Externes Seminar"); pg.fill("#outForm [name=cr]", "5")

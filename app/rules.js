@@ -262,6 +262,31 @@
     return res;
   }
 
-  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate, isOut, gradeSim, GRADES };
+  /* ---------- Historie eines Moduls ----------
+     since: erstes Semester, in dem es das Modul in TUMonline gibt; isNew: höchstens 2 Semester vor Studienbeginn.
+     strip: je Semester ja (Lehrveranstaltungen), nein, offen (noch nicht veröffentlicht), nv (Modul gab es noch nicht). */
+  function moduleHistory(C, code, hist) {
+    const m = C.mod(code), cat = C.raw;
+    if (!m) return null;
+    const sems = [...(cat.H || []), ...(cat.F || [])];
+    const lastPub = (cat.pub || []).slice(-1)[0];
+    const strip = sems.map(s => {
+      const n = (m.cnt || {})[s];
+      let st;
+      if (n > 0) st = 'ja';
+      else if (lastPub && semKey(s) > semKey(lastPub)) st = 'offen';
+      else if (n === -1 || (m.since && semKey(s) < semKey(m.since))) st = 'nv';
+      else if (n === 0) st = 'nein';
+      else st = 'offen';
+      return { s, st, n: n > 0 ? n : 0 };
+    });
+    const h = ((hist || {}).modules || {})[code] || {};
+    const since = m.since || '';
+    const isNew = !!since && semKey(since) >= semKey(cat.P[0]) - 2;
+    const past = strip.filter(x => x.st === 'ja' || x.st === 'nein');
+    return { since, isNew, strip, added: h.add || null, removed: h.rm || null, changes: h.ch || [], offeredPast: past.filter(x => x.st === 'ja').length, pastTotal: past.length };
+  }
+
+  const api = { semKey, semAdd, semLabel, Catalog, areas, slotsFor, assign, offer, evaluate, isOut, gradeSim, GRADES, moduleHistory };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MMT = api;
 })(typeof window !== 'undefined' ? window : globalThis);
